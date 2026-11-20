@@ -10,6 +10,8 @@
   </a>
 </p>
 
+> This project is part of the [Cuarzo Framework](https://github.com/CuarzoSoftware/Cuarzo). Follow the instructions there to build and install it.
+
 **C++ global-menu library for Wayland sessions.**
 
 Heaven lets Wayland clients export their application menus (à la macOS) to a
