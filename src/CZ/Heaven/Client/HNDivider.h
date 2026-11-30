@@ -4,6 +4,7 @@
 #include <CZ/Heaven/Client/HNObject.h>
 #include <CZ/Heaven/Client/HNWithParent.h>
 #include <CZ/Heaven/Client/HNWithTitle.h>
+#include <CZ/Heaven/Client/HNWithVisible.h>
 
 /**
  * @brief Non-interactive separator created by a client.
@@ -14,6 +15,7 @@
 class CZ::HNClientAPI::HNDivider :
     public HNObject,
     public HNWithTitle,
+    public HNWithVisible,
     public HNWithParent
 {
 public:

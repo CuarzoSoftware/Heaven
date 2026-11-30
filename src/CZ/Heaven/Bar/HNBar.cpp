@@ -4,7 +4,9 @@
 #include <CZ/Heaven/Bar/HNClient.h>
 #include <CZ/Heaven/Bar/HNEvent.h>
 #include <CZ/Core/CZBus.h>
+#include <CZ/Core/CZTimer.h>
 #include <systemd/sd-bus.h>
+#include <cstring>
 
 using namespace CZ::HNBarAPI;
 
@@ -395,32 +397,103 @@ struct CZ::HNBarAPI::HNIface
 
         if (cli)
         {
-            UInt32 id;
-            const char *shortcut;
-            sd_bus_message_read(m, "us", &id, &shortcut);
-            HNLog(CZDebug, CZLN, "DBus <- SetObjectShortcut(id={}, shortcut={}) from {}", id, shortcut, cli->id());
+            UInt32 id { 0 }, modifiers { 0 }, key { 0 };
 
-            if (id > 0)
+            if (sd_bus_message_read(m, "uuu", &id, &modifiers, &key) >= 0 && id > 0)
+            {
+                const HNShortcut shortcut { modifiers, key };
+                HNLog(CZDebug, CZLN, "DBus <- SetObjectShortcut(id={}, shortcut={}) from {}", id, shortcut.toString(), cli->id());
                 cli->m_events.push(std::make_unique<HNObjectShortcutChangedEvent>(id, shortcut));
+            }
         }
 
         return sd_bus_reply_method_return(m, "");
     }
 
-    static int SetToggleChecked(sd_bus_message *m, void *, sd_bus_error *)
+    static int SetToggleState(sd_bus_message *m, void *, sd_bus_error *)
     {
         auto bar { s_bar.lock() };
         auto *cli { bar->getClientById(sd_bus_message_get_sender(m)) };
 
         if (cli)
         {
-            UInt32 id;
-            int checked;
-            sd_bus_message_read(m, "ub", &id, &checked);
-            HNLog(CZDebug, CZLN, "DBus <- SetToggleChecked(id={}, checked={}) from {}", id, checked != 0, cli->id());
+            UInt32 id { 0 }, state { 0 };
 
-            if (id > 0)
-                cli->m_events.push(std::make_unique<HNToggleCheckedChangedEvent>(id, checked != 0));
+            if (sd_bus_message_read(m, "uu", &id, &state) >= 0 && id > 0)
+            {
+                HNLog(CZDebug, CZLN, "DBus <- SetToggleState(id={}, state={}) from {}", id, state, cli->id());
+                cli->m_events.push(std::make_unique<HNToggleStateChangedEvent>(id, state));
+            }
+        }
+
+        return sd_bus_reply_method_return(m, "");
+    }
+
+    static int SetToggleStyle(sd_bus_message *m, void *, sd_bus_error *)
+    {
+        auto bar { s_bar.lock() };
+        auto *cli { bar->getClientById(sd_bus_message_get_sender(m)) };
+
+        if (cli)
+        {
+            UInt32 id { 0 }, style { 0 };
+
+            if (sd_bus_message_read(m, "uu", &id, &style) >= 0 && id > 0)
+            {
+                HNLog(CZDebug, CZLN, "DBus <- SetToggleStyle(id={}, style={}) from {}", id, style, cli->id());
+                cli->m_events.push(std::make_unique<HNToggleStyleChangedEvent>(id, style));
+            }
+        }
+
+        return sd_bus_reply_method_return(m, "");
+    }
+
+    static int SetObjectVisible(sd_bus_message *m, void *, sd_bus_error *)
+    {
+        auto bar { s_bar.lock() };
+        auto *cli { bar->getClientById(sd_bus_message_get_sender(m)) };
+
+        if (cli)
+        {
+            UInt32 id { 0 };
+            int visible { 1 };
+
+            if (sd_bus_message_read(m, "ub", &id, &visible) >= 0 && id > 0)
+            {
+                HNLog(CZDebug, CZLN, "DBus <- SetObjectVisible(id={}, visible={}) from {}", id, visible != 0, cli->id());
+                cli->m_events.push(std::make_unique<HNObjectVisibleChangedEvent>(id, visible != 0));
+            }
+        }
+
+        return sd_bus_reply_method_return(m, "");
+    }
+
+    static int SetObjectIconPixels(sd_bus_message *m, void *, sd_bus_error *)
+    {
+        auto bar { s_bar.lock() };
+        auto *cli { bar->getClientById(sd_bus_message_get_sender(m)) };
+
+        if (cli)
+        {
+            UInt32 id { 0 };
+            HNIconPixels pixels;
+            const void *data { nullptr };
+            size_t size { 0 };
+
+            if (sd_bus_message_read(m, "uuu", &id, &pixels.width, &pixels.height) >= 0 &&
+                sd_bus_message_read_array(m, 'y', &data, &size) >= 0 && id > 0)
+            {
+                if (size > 0 && data)
+                    pixels.data.assign(static_cast<const UInt8*>(data), static_cast<const UInt8*>(data) + size);
+
+                HNLog(CZDebug, CZLN, "DBus <- SetObjectIconPixels(id={}, size={}x{}, bytes={}) from {}",
+                      id, pixels.width, pixels.height, size, cli->id());
+
+                if (pixels.valid())
+                    cli->m_events.push(std::make_unique<HNObjectIconPixelsChangedEvent>(id, std::move(pixels)));
+                else
+                    HNLog(CZWarning, CZLN, "Rejected icon pixels of object {} from {}: invalid size", id, cli->id());
+            }
         }
 
         return sd_bus_reply_method_return(m, "");
@@ -535,17 +608,38 @@ static const sd_bus_vtable VTable[]
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
+        "SetObjectIconPixels",
+        "uuuay", /* Object ID, Width, Height, Premultiplied ARGB32 pixels (empty to unset) */
+        "",
+        HNIface::SetObjectIconPixels,
+        SD_BUS_VTABLE_UNPRIVILEGED
+    ),
+    SD_BUS_METHOD(
+        "SetObjectVisible",
+        "ub", /* Object ID, Visible */
+        "",
+        HNIface::SetObjectVisible,
+        SD_BUS_VTABLE_UNPRIVILEGED
+    ),
+    SD_BUS_METHOD(
         "SetObjectShortcut",
-        "us", /* Object ID, Shortcut */
+        "uuu", /* Object ID, Modifiers (HNShortcut::Modifier), XKB keysym (0 to unset) */
         "",
         HNIface::SetObjectShortcut,
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
-        "SetToggleChecked",
-        "ub", /* Object ID, Checked State */
+        "SetToggleState",
+        "uu", /* Object ID, State (0 = off, 1 = on, 2 = mixed) */
         "",
-        HNIface::SetToggleChecked,
+        HNIface::SetToggleState,
+        SD_BUS_VTABLE_UNPRIVILEGED
+    ),
+    SD_BUS_METHOD(
+        "SetToggleStyle",
+        "uu", /* Object ID, Style (0 = check mark, 1 = radio button) */
+        "",
+        HNIface::SetToggleStyle,
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
@@ -684,11 +778,11 @@ void HNBar::checkCompositor() noexcept
 
 static int IgnoreClickReply(sd_bus_message *, void *, sd_bus_error *) { return 0; }
 
-void HNBar::sendObjectClicked(const std::string &clientId, UInt32 objectId) noexcept
+void HNBar::sendObjectClicked(const std::string &clientId, UInt32 objectId, const std::string &activationToken) noexcept
 {
     sd_bus_slot *slot { NULL };
 
-    HNLog(CZDebug, CZLN, "DBus -> ObjectClicked(id={}) to {}", objectId, clientId);
+    HNLog(CZDebug, CZLN, "DBus -> ObjectClicked(id={}, token={}) to {}", objectId, activationToken.empty() ? "no" : "yes", clientId);
 
     sd_bus_call_method_async(
         m_bus->bus(),
@@ -699,15 +793,16 @@ void HNBar::sendObjectClicked(const std::string &clientId, UInt32 objectId) noex
         "ObjectClicked",
         IgnoreClickReply,
         NULL,
-        "u",
-        objectId);
+        "us",
+        objectId,
+        activationToken.c_str());
 }
 
-void HNBar::sendAppMenuAction(const std::string &clientId, const char *method) noexcept
+void HNBar::sendAppMenuAction(const std::string &clientId, const char *method, const std::string &activationToken) noexcept
 {
     sd_bus_slot *slot { NULL };
 
-    HNLog(CZDebug, CZLN, "DBus -> {} to {}", method, clientId);
+    HNLog(CZDebug, CZLN, "DBus -> {}(token={}) to {}", method, activationToken.empty() ? "no" : "yes", clientId);
 
     sd_bus_call_method_async(
         m_bus->bus(),
@@ -718,7 +813,103 @@ void HNBar::sendAppMenuAction(const std::string &clientId, const char *method) n
         method,
         IgnoreClickReply,
         NULL,
-        "");
+        "s",
+        activationToken.c_str());
+}
+
+// A MenuAboutToShow call waiting for the client's reply. onReady runs exactly once: on the reply (or
+// its error), or when the timer expires first, which also cancels the call. The timeout is enforced
+// with a CZTimer rather than by sd-bus, which only times calls out if the event loop processes the
+// bus when they expire.
+struct PendingAboutToShow
+{
+    std::function<void()> onReady;
+    sd_bus_slot *slot { nullptr };
+    std::shared_ptr<PendingAboutToShow> self; // Alive until finished
+    bool done { false };
+
+    void finish(const char *reason) noexcept
+    {
+        if (done)
+            return;
+
+        done = true;
+        HNLog(CZ::CZDebug, CZLN, "DBus <- MenuAboutToShow: {}", reason);
+
+        // No reply callback after this (safe from within it: sd-bus holds a reference meanwhile)
+        sd_bus_slot_unref(slot);
+        slot = nullptr;
+
+        auto cb { std::move(onReady) };
+        auto keepAlive { std::move(self) };
+
+        if (cb)
+            cb();
+    }
+};
+
+static int MenuAboutToShowReply(sd_bus_message *m, void *userdata, sd_bus_error *)
+{
+    auto *pending { static_cast<PendingAboutToShow*>(userdata) };
+    pending->finish(sd_bus_message_is_method_error(m, NULL) ? "error (showing the menu anyway)" : "reply");
+    return 0;
+}
+
+void HNBar::sendMenuAboutToShow(const std::string &clientId, UInt32 menuId, std::function<void()> onReady, UInt32 timeoutMs) noexcept
+{
+    HNLog(CZDebug, CZLN, "DBus -> MenuAboutToShow(id={}) to {}", menuId, clientId);
+
+    auto pending { std::make_shared<PendingAboutToShow>() };
+    pending->onReady = std::move(onReady);
+    pending->self = pending;
+
+    sd_bus_message *m { NULL };
+
+    int r = sd_bus_message_new_method_call(
+        m_bus->bus(),
+        &m,
+        clientId.c_str(),
+        "/org/cuarzo/HeavenClient",
+        "org.cuarzo.HeavenClient",
+        "MenuAboutToShow");
+
+    if (r >= 0)
+        r = sd_bus_message_append(m, "u", menuId);
+
+    if (r >= 0)
+        r = sd_bus_call_async(m_bus->bus(), &pending->slot, m, MenuAboutToShowReply, pending.get(), 0);
+
+    sd_bus_message_unref(m);
+
+    if (r < 0)
+    {
+        pending->slot = nullptr;
+        pending->finish("failed to send (showing the menu anyway)");
+        return;
+    }
+
+    CZTimer::OneShot(timeoutMs, [pending](CZTimer *){
+        pending->finish("timed out (showing the menu anyway)");
+    });
+}
+
+void HNBar::sendMenuClosed(const std::string &clientId, UInt32 menuId) noexcept
+{
+    sd_bus_slot *slot { NULL };
+
+    HNLog(CZDebug, CZLN, "DBus -> MenuClosed(id={}) to {}", menuId, clientId);
+
+    sd_bus_call_method_async(
+        m_bus->bus(),
+        &slot,
+        clientId.c_str(),
+        "/org/cuarzo/HeavenClient",
+        "org.cuarzo.HeavenClient",
+        "MenuClosed",
+        IgnoreClickReply,
+        NULL,
+        "u",
+        menuId);
 }
 
 void HNBar::sendWindowAction(const char *method) noexcept

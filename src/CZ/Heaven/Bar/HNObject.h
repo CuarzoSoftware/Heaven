@@ -62,8 +62,13 @@ public:
      * The bar application calls this method when the user activates the item.
      * The click is forwarded over D-Bus to the owning client, which will emit
      * its own click notification.
+     *
+     * @param activationToken An xdg-activation token created from the click or key press that
+     *        activated the item (empty if none). The client may use it to activate one of its
+     *        windows in response (e.g. a dialog it opens), which the compositor would otherwise
+     *        refuse since the input event went to the bar.
      */
-    void click() noexcept;
+    void click(const std::string &activationToken = {}) noexcept;
 
     /**
      * @brief Checks whether a numeric value is a valid object type.

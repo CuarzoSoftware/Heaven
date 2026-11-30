@@ -71,18 +71,48 @@ focused window) via `HNClient::setActiveTopbar()`.
 
 A menu is a tree of objects. Each object has an immutable role:
 
-| Object      | Can host children | Properties                              |
-| ----------- | ----------------- | --------------------------------------- |
-| **Topbar**  | yes (menus only)  | —                                       |
-| **Menu**    | yes               | title, icon, shortcut, enabled          |
-| **Action**  | no                | title, icon, shortcut, enabled          |
-| **Toggle**  | no                | title, icon, shortcut, enabled, checked |
-| **Divider** | no                | title                                   |
+| Object      | Can host children | Properties                                              |
+| ----------- | ----------------- | ------------------------------------------------------- |
+| **Topbar**  | yes (menus only)  | —                                                       |
+| **Menu**    | yes               | title, icon, enabled, visible                           |
+| **Action**  | no                | title, icon, shortcut, enabled, visible                 |
+| **Toggle**  | no                | title, icon, shortcut, enabled, visible, state, style   |
+| **Divider** | no                | title, visible                                          |
 
 Properties are provided through the `HNWith*` mixin interfaces
 (`HNWithTitle`, `HNWithIcon`, `HNWithShortcut`, `HNWithEnabled`,
-`HNWithParent`, `HNWithChildren`). Only **menus** may be nested inside a
-**topbar**; cycles are rejected.
+`HNWithVisible`, `HNWithParent`, `HNWithChildren`). Only **menus** may be nested
+inside a **topbar**; cycles are rejected.
+
+- **Shortcuts** are structured (`HNShortcut`: modifier flags plus an XKB keysym),
+  never display text, so each bar renders them its own way (`toSymbols()` gives
+  "⇧⌘N", `toString()` gives "Ctrl+Shift+N"). Strings in either form are parsed
+  implicitly, so `HNAction::Make("Quit", "", "Ctrl+Q")` still works. In Cuarzo,
+  ⌘ stands for Ctrl.
+- **Icons** are a freedesktop icon name and/or pixels (`HNIconPixels`:
+  premultiplied ARGB32, at most 256×256) for artwork that isn't in the theme.
+  Bars show the pixels when both are set.
+- **Visible**: hidden objects keep their place and children; the bar just
+  doesn't show them.
+- **Toggles** have a state (`Off`, `On` or `Mixed`) and a style (`Check` or
+  `Radio`). Radio toggles have no group: the client keeps one of them checked.
+
+### Menus shown on demand
+
+Right before showing a menu, the bar calls `HNMenu::aboutToShow()`. The client
+gets `HNMenu::onAboutToShow`, can add, remove or update items, and its changes
+are committed automatically before it replies. The bar shows the menu once the
+reply arrives (or after a short timeout, so a hung client can't block it), so
+menus such as "Open Recent" can be filled only when needed, without flicker.
+`HNMenu::closed()` / `onClosed` tells the client the menu was closed.
+
+### Activation tokens
+
+Clicks (`HNObject::click()`) and the app-menu actions (About, Settings, Quit)
+carry an xdg-activation token the bar creates from the user's click or key
+press. While the client's signal is emitted, `HNClient::activationToken()`
+returns it, so the client can focus the window it opens in response, which the
+compositor would otherwise refuse because the input went to the bar.
 
 ---
 
@@ -112,19 +142,24 @@ All names are on the session bus.
 
 **`org.cuarzo.HeavenBar`** — `/org/cuarzo/HeavenBar`
 
-| Method                                                   | Signature                         | Caller     |
-| -------------------------------------------------------- | --------------------------------- | ---------- |
-| `SetActiveClient`                                        | `suuuss → b`                      | compositor |
-| `RegisterClient`                                         | `→ b`                             | client     |
-| `SetClientName`                                          | `s`                               | client     |
-| `SetClientTopbar`                                        | `u`                               | client     |
-| `CreateObject`                                           | `uu` (id, type)                   | client     |
-| `DestroyObject`                                          | `u → u` (id, acked id)            | client     |
-| `SetObjectTitle` / `SetObjectIcon` / `SetObjectShortcut` | `us`                              | client     |
-| `SetObjectEnabled` / `SetToggleChecked`                  | `ub`                              | client     |
-| `SetObjectParent`                                        | `uu` (id, parent id; 0 = detach)  | client     |
-| `InsertObjectBefore`                                     | `uu` (id, sibling id; 0 = append) | client     |
-| `Commit`                                                 | —                                 | client     |
+| Method                                   | Signature                                         | Caller     |
+| ---------------------------------------- | ------------------------------------------------- | ---------- |
+| `SetActiveClient`                        | `suuuss → b`                                      | compositor |
+| `RegisterClient`                         | `→ b`                                             | client     |
+| `SetClientName`                          | `s`                                               | client     |
+| `SetClientTopbar`                        | `u`                                               | client     |
+| `CreateObject`                           | `uu` (id, type)                                   | client     |
+| `DestroyObject`                          | `u → u` (id, acked id)                            | client     |
+| `SetObjectTitle` / `SetObjectIcon`       | `us`                                              | client     |
+| `SetObjectIconFlat`                      | `ub`                                              | client     |
+| `SetObjectIconPixels`                    | `uuuay` (id, width, height, ARGB32; empty = none) | client     |
+| `SetObjectShortcut`                      | `uuu` (id, modifiers, keysym; 0 = none)           | client     |
+| `SetObjectEnabled` / `SetObjectVisible`  | `ub`                                              | client     |
+| `SetToggleState`                         | `uu` (id, 0 off / 1 on / 2 mixed)                 | client     |
+| `SetToggleStyle`                         | `uu` (id, 0 check / 1 radio)                      | client     |
+| `SetObjectParent`                        | `uu` (id, parent id; 0 = detach)                  | client     |
+| `InsertObjectBefore`                     | `uu` (id, sibling id; 0 = append)                 | client     |
+| `Commit`                                 | —                                                 | client     |
 
 **`org.cuarzo.HeavenCompositor`** — `/org/cuarzo/HeavenCompositor`
 
@@ -134,9 +169,12 @@ All names are on the session bus.
 
 **`org.cuarzo.HeavenClient`** — `/org/cuarzo/HeavenClient`
 
-| Method          | Signature       | Caller |
-| --------------- | --------------- | ------ |
-| `ObjectClicked` | `u` (object id) | bar    |
+| Method                          | Signature                                        | Caller |
+| ------------------------------- | ------------------------------------------------ | ------ |
+| `ObjectClicked`                 | `us` (object id, activation token; "" = none)    | bar    |
+| `MenuAboutToShow`               | `u` (menu id), replied after the client commits  | bar    |
+| `MenuClosed`                    | `u` (menu id)                                    | bar    |
+| `About` / `Settings` / `Quit`   | `s` (activation token; "" = none)                | bar    |
 
 Presence of each peer is tracked with `NameOwnerChanged` matches, which is what
 drives the reconnection logic.
@@ -145,8 +183,8 @@ drives the reconnection logic.
 
 ## Building
 
-Requires a C++20 compiler, Meson, and the `cz-core` and `libsystemd`
-(or `elogind`/`basu`) development packages.
+Requires a C++20 compiler, Meson, and the `cz-core`, `xkbcommon` and
+`libsystemd` (or `elogind`/`basu`) development packages.
 
 ```sh
 meson setup builddir

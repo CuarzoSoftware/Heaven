@@ -7,6 +7,7 @@
 #include <CZ/Heaven/Client/HNWithIcon.h>
 #include <CZ/Heaven/Client/HNWithShortcut.h>
 #include <CZ/Heaven/Client/HNWithEnabled.h>
+#include <CZ/Heaven/Client/HNWithVisible.h>
 
 /**
  * @brief Clickable action item created by a client.
@@ -20,7 +21,8 @@ class CZ::HNClientAPI::HNAction :
     public HNWithTitle,
     public HNWithIcon,
     public HNWithShortcut,
-    public HNWithEnabled
+    public HNWithEnabled,
+    public HNWithVisible
 {
 public:
     /**
@@ -36,7 +38,7 @@ public:
     static std::shared_ptr<HNAction> Make(
         const std::string &title = "",
         const std::string &icon = "",
-        const std::string &shortcut = "",
+        const HNShortcut &shortcut = {},
         bool enabled = true,
         HNObject *parent = nullptr) noexcept;
 

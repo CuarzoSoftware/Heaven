@@ -12,22 +12,22 @@ using namespace CZ::HNBarAPI;
 
 CZ::HNBarAPI::HNClient::~HNClient() noexcept = default;
 
-void HNClient::about() noexcept
+void HNClient::about(const std::string &activationToken) noexcept
 {
     if (auto bar { HNBar::Get() })
-        bar->sendAppMenuAction(m_id, "About");
+        bar->sendAppMenuAction(m_id, "About", activationToken);
 }
 
-void HNClient::settings() noexcept
+void HNClient::settings(const std::string &activationToken) noexcept
 {
     if (auto bar { HNBar::Get() })
-        bar->sendAppMenuAction(m_id, "Settings");
+        bar->sendAppMenuAction(m_id, "Settings", activationToken);
 }
 
-void HNClient::quit() noexcept
+void HNClient::quit(const std::string &activationToken) noexcept
 {
     if (auto bar { HNBar::Get() })
-        bar->sendAppMenuAction(m_id, "Quit");
+        bar->sendAppMenuAction(m_id, "Quit", activationToken);
 }
 
 static bool IsObjectOrSubchildOf(HNObject *obj, HNObject *possibleParent) noexcept
@@ -512,13 +512,13 @@ void CZ::HNBarAPI::HNClient::dispatch() noexcept
                 continue;
 
             withShortcut->m_shortcut = e->shortcut;
-            HNLog(CZDebug, CZLN, "Event onObjectShortcutChanged: id={} shortcut={}", e->objectId, e->shortcut);
+            HNLog(CZDebug, CZLN, "Event onObjectShortcutChanged: id={} shortcut={}", e->objectId, e->shortcut.toString());
             bar->onObjectShortcutChanged.notify(it->second.get());
             break;
         }
-        case HNEvent::ToggleCheckedChanged:
+        case HNEvent::ToggleStateChanged:
         {
-            auto *e { static_cast<HNToggleCheckedChangedEvent*>(event.get()) };
+            auto *e { static_cast<HNToggleStateChangedEvent*>(event.get()) };
             auto it { m_objects.find(e->objectId) };
 
             if (it == m_objects.end())
@@ -535,12 +535,106 @@ void CZ::HNBarAPI::HNClient::dispatch() noexcept
                 continue;
             }
 
-            if (toggle->checked() == e->checked)
+            if (!HNToggle::IsValidState(e->state))
+            {
+                HNLog(CZDebug, CZLN, "Invalid toggle state {}", e->state);
+                continue;
+            }
+
+            if (toggle->m_state == (HNToggle::State)e->state)
                 continue;
 
-            toggle->m_checked = e->checked;
-            HNLog(CZDebug, CZLN, "Event onToggleCheckedChanged: id={} checked={}", e->objectId, e->checked);
+            toggle->m_state = (HNToggle::State)e->state;
+            HNLog(CZDebug, CZLN, "Event onToggleCheckedChanged: id={} state={}", e->objectId, e->state);
             bar->onToggleCheckedChanged.notify(toggle);
+            break;
+        }
+        case HNEvent::ToggleStyleChanged:
+        {
+            auto *e { static_cast<HNToggleStyleChangedEvent*>(event.get()) };
+            auto it { m_objects.find(e->objectId) };
+
+            if (it == m_objects.end())
+            {
+                HNLog(CZDebug, CZLN, "Invalid object id {}", e->objectId);
+                continue;
+            }
+
+            auto *toggle { dynamic_cast<HNToggle*>(it->second.get()) };
+
+            if (!toggle)
+            {
+                HNLog(CZDebug, CZLN, "Object {} type is not toggle", e->objectId);
+                continue;
+            }
+
+            if (!HNToggle::IsValidStyle(e->style))
+            {
+                HNLog(CZDebug, CZLN, "Invalid toggle style {}", e->style);
+                continue;
+            }
+
+            if (toggle->m_style == (HNToggle::Style)e->style)
+                continue;
+
+            toggle->m_style = (HNToggle::Style)e->style;
+            HNLog(CZDebug, CZLN, "Event onToggleStyleChanged: id={} style={}", e->objectId, e->style);
+            bar->onToggleStyleChanged.notify(toggle);
+            break;
+        }
+        case HNEvent::ObjectVisibleChanged:
+        {
+            auto *e { static_cast<HNObjectVisibleChangedEvent*>(event.get()) };
+            auto it { m_objects.find(e->objectId) };
+
+            if (it == m_objects.end())
+            {
+                HNLog(CZDebug, CZLN, "Invalid object id {}", e->objectId);
+                continue;
+            }
+
+            auto *withVisible { dynamic_cast<HNWithVisible*>(it->second.get()) };
+
+            if (!withVisible)
+            {
+                HNLog(CZDebug, CZLN, "Object {} type can't be hidden", e->objectId);
+                continue;
+            }
+
+            if (withVisible->visible() == e->visible)
+                continue;
+
+            withVisible->m_visible = e->visible;
+            HNLog(CZDebug, CZLN, "Event onObjectVisibleChanged: id={} visible={}", e->objectId, e->visible);
+            bar->onObjectVisibleChanged.notify(it->second.get());
+            break;
+        }
+        case HNEvent::ObjectIconPixelsChanged:
+        {
+            auto *e { static_cast<HNObjectIconPixelsChangedEvent*>(event.get()) };
+            auto it { m_objects.find(e->objectId) };
+
+            if (it == m_objects.end())
+            {
+                HNLog(CZDebug, CZLN, "Invalid object id {}", e->objectId);
+                continue;
+            }
+
+            auto *withIcon { dynamic_cast<HNWithIcon*>(it->second.get()) };
+
+            if (!withIcon)
+            {
+                HNLog(CZDebug, CZLN, "Object {} type has no icon", e->objectId);
+                continue;
+            }
+
+            if (withIcon->m_iconPixels == e->pixels)
+                continue;
+
+            withIcon->m_iconPixels = std::move(e->pixels);
+            HNLog(CZDebug, CZLN, "Event onObjectIconPixelsChanged: id={} size={}x{}", e->objectId,
+                  withIcon->m_iconPixels.width, withIcon->m_iconPixels.height);
+            bar->onObjectIconPixelsChanged.notify(it->second.get());
             break;
         }
         default:

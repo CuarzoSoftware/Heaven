@@ -46,7 +46,7 @@ static void PrintObject(HNObject *obj, int depth)
         line += " \"" + t->title() + "\"";
 
     if (auto *s = dynamic_cast<HNWithShortcut*>(obj); s && !s->shortcut().empty())
-        line += " [" + s->shortcut() + "]";
+        line += " [" + s->shortcut().toSymbols() + "]";
 
     if (auto *tg = dynamic_cast<HNToggle*>(obj))
         line += tg->checked() ? " (checked)" : " (unchecked)";

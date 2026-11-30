@@ -7,6 +7,7 @@
 #include <CZ/Heaven/Bar/HNWithShortcut.h>
 #include <CZ/Heaven/Bar/HNWithParent.h>
 #include <CZ/Heaven/Bar/HNWithEnabled.h>
+#include <CZ/Heaven/Bar/HNWithVisible.h>
 
 /**
  * @brief Clickable action item displayed in the bar.
@@ -20,7 +21,8 @@ class CZ::HNBarAPI::HNAction :
     public HNWithIcon,
     public HNWithShortcut,
     public HNWithParent,
-    public HNWithEnabled
+    public HNWithEnabled,
+    public HNWithVisible
 {
 private:
     friend class HNClient;

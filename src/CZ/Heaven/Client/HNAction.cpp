@@ -4,7 +4,7 @@
 using namespace CZ;
 using namespace CZ::HNClientAPI;
 
-std::shared_ptr<CZ::HNClientAPI::HNAction> HNAction::Make(const std::string &title, const std::string &icon, const std::string &shortcut, bool enabled, HNObject *parent) noexcept
+std::shared_ptr<CZ::HNClientAPI::HNAction> HNAction::Make(const std::string &title, const std::string &icon, const HNShortcut &shortcut, bool enabled, HNObject *parent) noexcept
 {
     auto client { HNClient::Get() };
 

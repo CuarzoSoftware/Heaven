@@ -4,6 +4,7 @@
 #include <CZ/Heaven/Bar/HNObject.h>
 #include <CZ/Heaven/Bar/HNWithTitle.h>
 #include <CZ/Heaven/Bar/HNWithParent.h>
+#include <CZ/Heaven/Bar/HNWithVisible.h>
 
 /**
  * @brief Non-interactive separator displayed in the bar.
@@ -14,6 +15,7 @@
 class CZ::HNBarAPI::HNDivider :
     public HNObject,
     public HNWithTitle,
+    public HNWithVisible,
     public HNWithParent
 {
 private:

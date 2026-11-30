@@ -64,18 +64,24 @@ public:
 
     /**
      * @brief Asks the client to show its About window (default app-title menu "About <App>").
+     *
+     * @param activationToken xdg-activation token from the user's click/key (see HNObject::click()).
      */
-    void about() noexcept;
+    void about(const std::string &activationToken = {}) noexcept;
 
     /**
      * @brief Asks the client to show its Settings/Preferences window (default app-title menu).
+     *
+     * @param activationToken xdg-activation token from the user's click/key (see HNObject::click()).
      */
-    void settings() noexcept;
+    void settings(const std::string &activationToken = {}) noexcept;
 
     /**
      * @brief Asks the client to quit (default app-title menu "Quit <App>").
+     *
+     * @param activationToken xdg-activation token from the user's click/key (see HNObject::click()).
      */
-    void quit() noexcept;
+    void quit(const std::string &activationToken = {}) noexcept;
 
     /**
      * @brief Destructor.

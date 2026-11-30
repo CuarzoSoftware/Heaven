@@ -4,6 +4,7 @@
 #include <CZ/Heaven/Heaven.h>
 #include <CZ/Core/CZObject.h>
 #include <CZ/Core/CZSignal.h>
+#include <functional>
 #include <memory>
 
 /**
@@ -215,14 +216,23 @@ public:
     /// Emitted when an object's icon flat flag changes (objects inheriting the HNWithIcon interface).
     CZSignal<HNObject*> onObjectIconFlatChanged;
 
+    /// Emitted when an object's icon pixels change (objects inheriting the HNWithIcon interface).
+    CZSignal<HNObject*> onObjectIconPixelsChanged;
+
     /// Emitted when an object's enabled state changes (objects inheriting the HNWithEnabled interface)
     CZSignal<HNObject*> onObjectEnabledChanged;
+
+    /// Emitted when an object is shown or hidden by its client (objects inheriting the HNWithVisible interface).
+    CZSignal<HNObject*> onObjectVisibleChanged;
 
     /// Emitted when an object's shortcut changes (objects inheriting the HNWithShortcut interface).
     CZSignal<HNObject*> onObjectShortcutChanged;
 
-    /// Emitted when a toggle object's checked state changes.
+    /// Emitted when a toggle object's state changes (HNToggle::state(): off, on or mixed).
     CZSignal<HNToggle*> onToggleCheckedChanged;
+
+    /// Emitted when a toggle object's style changes (HNToggle::style(): check mark or radio button).
+    CZSignal<HNToggle*> onToggleStyleChanged;
 
     /** @} */
 
@@ -230,11 +240,18 @@ private:
     friend struct HNIface;
     friend class HNObject;
     friend class HNClient;
+    friend class HNMenu;
     HNBar(std::shared_ptr<CZBus> bus) noexcept;
     void checkCompositor() noexcept;
 
     /// Sends an application-menu action (About/Settings/Quit) to a client over D-Bus.
-    void sendAppMenuAction(const std::string &clientId, const char *method) noexcept;
+    void sendAppMenuAction(const std::string &clientId, const char *method, const std::string &activationToken) noexcept;
+
+    /// See HNMenu::aboutToShow(). @p onReady runs on the client's reply or after @p timeoutMs.
+    void sendMenuAboutToShow(const std::string &clientId, UInt32 menuId, std::function<void()> onReady, UInt32 timeoutMs) noexcept;
+
+    /// See HNMenu::closed().
+    void sendMenuClosed(const std::string &clientId, UInt32 menuId) noexcept;
     /// Sends a window-management action (Hide/HideOthers/ShowAll) to the compositor over D-Bus.
     void sendWindowAction(const char *method) noexcept;
 
@@ -243,8 +260,9 @@ private:
      *
      * @param clientId D-Bus unique name of the target client.
      * @param objectId Identifier of the clicked object.
+     * @param activationToken xdg-activation token ("" = none).
      */
-    void sendObjectClicked(const std::string &clientId, UInt32 objectId) noexcept;
+    void sendObjectClicked(const std::string &clientId, UInt32 objectId, const std::string &activationToken) noexcept;
     std::shared_ptr<CZBus> m_bus;
     std::unique_ptr<HNCompositor> m_compositor;
     HNClient *m_activeClient {};

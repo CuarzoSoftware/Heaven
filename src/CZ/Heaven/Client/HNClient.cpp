@@ -4,6 +4,8 @@
 #include <CZ/Heaven/Client/HNWithShortcut.h>
 #include <CZ/Heaven/Client/HNWithIcon.h>
 #include <CZ/Heaven/Client/HNWithEnabled.h>
+#include <CZ/Heaven/Client/HNWithVisible.h>
+#include <CZ/Heaven/Client/HNMenu.h>
 #include <CZ/Heaven/Client/HNWithParent.h>
 #include <CZ/Heaven/Client/HNWithChildren.h>
 #include <CZ/Heaven/Client/HNTopbar.h>
@@ -27,6 +29,16 @@ static const char *CD { "org.cuarzo.HeavenCompositor" };
 static const char *CP { "/org/cuarzo/HeavenCompositor" };
 
 static int IgnoreCallback(sd_bus_message *, void *, sd_bus_error *) { return 0; }
+
+// Exposes the activation token of a bar event while its signal is emitted (see HNClient::activationToken()).
+struct ActivationTokenScope
+{
+    ActivationTokenScope(std::shared_ptr<HNClient> client, std::string &slot, const char *token) noexcept :
+        m_client(client), m_slot(slot) { m_slot = token ? token : ""; }
+    ~ActivationTokenScope() noexcept { m_slot.clear(); }
+    std::shared_ptr<HNClient> m_client; // Keeps the slot alive
+    std::string &m_slot;
+};
 
 struct CZ::HNClientAPI::HNIface
 {
@@ -101,13 +113,14 @@ struct CZ::HNClientAPI::HNIface
             return 0;
 
         UInt32 objectId;
+        const char *token { "" };
 
-        int r = sd_bus_message_read(m, "u", &objectId);
+        int r = sd_bus_message_read(m, "us", &objectId, &token);
 
         if (r < 0)
             return r;
 
-        HNLog(CZDebug, CZLN, "DBus <- ObjectClicked(id={}) from bar", objectId);
+        HNLog(CZDebug, CZLN, "DBus <- ObjectClicked(id={}, token={}) from bar", objectId, token[0] ? "yes" : "no");
 
         auto it { cli->m_objects.find(objectId) };
 
@@ -115,7 +128,69 @@ struct CZ::HNClientAPI::HNIface
             return 0;
 
         HNLog(CZDebug, CZLN, "Event onClicked: id={}", objectId);
+        ActivationTokenScope scope { cli, cli->m_activationToken, token };
         it->second->onClicked.notify(it->second);
+        return 0;
+    }
+
+    /* Invoked by the bar right before it shows one of this client's menus. Replies once the
+     * changes made by onAboutToShow handlers are committed (sd-bus delivers them in order, so the
+     * bar applies them before it gets the reply and shows the menu). */
+    static int MenuAboutToShow(sd_bus_message *m, void */*userdata*/, sd_bus_error */*ret_error*/)
+    {
+        auto cli { s_client.lock() };
+
+        if (!cli || strcmp(sd_bus_message_get_sender(m), cli->m_barId.c_str()) != 0)
+            return sd_bus_reply_method_return(m, "");
+
+        UInt32 objectId;
+        int r = sd_bus_message_read(m, "u", &objectId);
+
+        if (r < 0)
+            return r;
+
+        HNLog(CZDebug, CZLN, "DBus <- MenuAboutToShow(id={}) from bar", objectId);
+
+        if (auto it { cli->m_objects.find(objectId) }; it != cli->m_objects.end())
+        {
+            if (auto *menu { dynamic_cast<HNMenu*>(it->second) })
+            {
+                HNLog(CZDebug, CZLN, "Event onAboutToShow: id={}", objectId);
+                menu->onAboutToShow.notify(menu);
+            }
+        }
+
+        if (cli->canSend())
+            cli->sendCommit();
+
+        return sd_bus_reply_method_return(m, "");
+    }
+
+    /* Invoked by the bar when one of this client's menus is closed. */
+    static int MenuClosed(sd_bus_message *m, void */*userdata*/, sd_bus_error */*ret_error*/)
+    {
+        auto cli { s_client.lock() };
+
+        if (!cli || strcmp(sd_bus_message_get_sender(m), cli->m_barId.c_str()) != 0)
+            return 0;
+
+        UInt32 objectId;
+        int r = sd_bus_message_read(m, "u", &objectId);
+
+        if (r < 0)
+            return r;
+
+        HNLog(CZDebug, CZLN, "DBus <- MenuClosed(id={}) from bar", objectId);
+
+        if (auto it { cli->m_objects.find(objectId) }; it != cli->m_objects.end())
+        {
+            if (auto *menu { dynamic_cast<HNMenu*>(it->second) })
+            {
+                HNLog(CZDebug, CZLN, "Event onClosed: id={}", objectId);
+                menu->onClosed.notify(menu);
+            }
+        }
+
         return 0;
     }
 
@@ -125,7 +200,10 @@ struct CZ::HNClientAPI::HNIface
         auto cli { s_client.lock() };
         if (strcmp(sd_bus_message_get_sender(m), cli->m_barId.c_str()) != 0)
             return 0;
+        const char *token { "" };
+        sd_bus_message_read(m, "s", &token);
         HNLog(CZDebug, CZLN, "DBus <- About from bar");
+        ActivationTokenScope scope { cli, cli->m_activationToken, token };
         cli->onAbout.notify();
         return 0;
     }
@@ -135,7 +213,10 @@ struct CZ::HNClientAPI::HNIface
         auto cli { s_client.lock() };
         if (strcmp(sd_bus_message_get_sender(m), cli->m_barId.c_str()) != 0)
             return 0;
+        const char *token { "" };
+        sd_bus_message_read(m, "s", &token);
         HNLog(CZDebug, CZLN, "DBus <- Settings from bar");
+        ActivationTokenScope scope { cli, cli->m_activationToken, token };
         cli->onSettings.notify();
         return 0;
     }
@@ -145,7 +226,10 @@ struct CZ::HNClientAPI::HNIface
         auto cli { s_client.lock() };
         if (strcmp(sd_bus_message_get_sender(m), cli->m_barId.c_str()) != 0)
             return 0;
+        const char *token { "" };
+        sd_bus_message_read(m, "s", &token);
         HNLog(CZDebug, CZLN, "DBus <- Quit from bar");
+        ActivationTokenScope scope { cli, cli->m_activationToken, token };
         cli->onQuit.notify();
         return 0;
     }
@@ -175,28 +259,42 @@ static const sd_bus_vtable VTable[]
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD(
         "ObjectClicked",
-        "u",    /* object id */
+        "us",   /* object id, xdg-activation token ("" = none) */
         "",
         HNIface::ObjectClicked,
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
-        "About",
+        "MenuAboutToShow",
+        "u",    /* menu id */
+        "",     /* replied once the client's changes are committed */
+        HNIface::MenuAboutToShow,
+        SD_BUS_VTABLE_UNPRIVILEGED
+    ),
+    SD_BUS_METHOD(
+        "MenuClosed",
+        "u",    /* menu id */
         "",
+        HNIface::MenuClosed,
+        SD_BUS_VTABLE_UNPRIVILEGED
+    ),
+    SD_BUS_METHOD(
+        "About",
+        "s",    /* xdg-activation token ("" = none) */
         "",
         HNIface::About,
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
         "Settings",
-        "",
+        "s",    /* xdg-activation token ("" = none) */
         "",
         HNIface::Settings,
         SD_BUS_VTABLE_UNPRIVILEGED
     ),
     SD_BUS_METHOD(
         "Quit",
-        "",
+        "s",    /* xdg-activation token ("" = none) */
         "",
         HNIface::Quit,
         SD_BUS_VTABLE_UNPRIVILEGED
@@ -465,7 +563,7 @@ void HNClient::sendObjectShortcut(HNWithShortcut *obj) noexcept
 
     auto *o { dynamic_cast<HNObject*>(obj) };
 
-    HNLog(CZDebug, CZLN, "DBus -> SetObjectShortcut(id={}, shortcut={})", o->id(), obj->shortcut());
+    HNLog(CZDebug, CZLN, "DBus -> SetObjectShortcut(id={}, shortcut={})", o->id(), obj->shortcut().toString());
 
     sd_bus_slot *slot { NULL };
 
@@ -476,9 +574,10 @@ void HNClient::sendObjectShortcut(HNWithShortcut *obj) noexcept
         "SetObjectShortcut",
         IgnoreCallback,
         NULL,
-        "us",
+        "uuu",
         o->id(),
-        obj->shortcut().c_str());
+        obj->shortcut().modifiers,
+        obj->shortcut().key);
 }
 
 void HNClient::sendObjectIcon(HNWithIcon *obj) noexcept
@@ -523,6 +622,49 @@ void HNClient::sendObjectIconFlat(HNWithIcon *obj) noexcept
         "ub",
         o->id(),
         (int)obj->isFlat());
+}
+
+void HNClient::sendObjectIconPixels(HNWithIcon *obj) noexcept
+{
+    if (!canSend()) return;
+
+    auto *o { dynamic_cast<HNObject*>(obj) };
+    const auto &px { obj->iconPixels() };
+
+    HNLog(CZDebug, CZLN, "DBus -> SetObjectIconPixels(id={}, size={}x{})", o->id(), px.width, px.height);
+
+    sd_bus_message *m { NULL };
+
+    if (sd_bus_message_new_method_call(m_bus->bus(), &m, BD, BP, BD, "SetObjectIconPixels") < 0)
+        return;
+
+    if (sd_bus_message_append(m, "uuu", o->id(), px.width, px.height) >= 0 &&
+        sd_bus_message_append_array(m, 'y', px.data.data(), px.data.size()) >= 0)
+        sd_bus_call_async(m_bus->bus(), NULL, m, IgnoreCallback, NULL, 0);
+
+    sd_bus_message_unref(m);
+}
+
+void HNClient::sendObjectVisible(HNWithVisible *obj) noexcept
+{
+    if (!canSend()) return;
+
+    auto *o { dynamic_cast<HNObject*>(obj) };
+
+    HNLog(CZDebug, CZLN, "DBus -> SetObjectVisible(id={}, visible={})", o->id(), obj->visible());
+
+    sd_bus_slot *slot { NULL };
+
+    sd_bus_call_method_async(
+        m_bus->bus(),
+        &slot,
+        BD, BP, BD,
+        "SetObjectVisible",
+        IgnoreCallback,
+        NULL,
+        "ub",
+        o->id(),
+        (int)obj->visible());
 }
 
 void HNClient::sendObjectEnabled(HNWithEnabled *obj) noexcept
@@ -604,11 +746,11 @@ void HNClient::sendInsertObjectBefore(HNWithParent *obj) noexcept
         siblingId);
 }
 
-void HNClient::sendToggleChecked(HNToggle *obj) noexcept
+void HNClient::sendToggleState(HNToggle *obj) noexcept
 {
     if (!canSend()) return;
 
-    HNLog(CZDebug, CZLN, "DBus -> SetToggleChecked(id={}, checked={})", obj->id(), obj->checked());
+    HNLog(CZDebug, CZLN, "DBus -> SetToggleState(id={}, state={})", obj->id(), (UInt32)obj->state());
 
     sd_bus_slot *slot { NULL };
 
@@ -616,12 +758,32 @@ void HNClient::sendToggleChecked(HNToggle *obj) noexcept
         m_bus->bus(),
         &slot,
         BD, BP, BD,
-        "SetToggleChecked",
+        "SetToggleState",
         IgnoreCallback,
         NULL,
-        "ub",
+        "uu",
         obj->id(),
-        (int)obj->checked());
+        (UInt32)obj->state());
+}
+
+void HNClient::sendToggleStyle(HNToggle *obj) noexcept
+{
+    if (!canSend()) return;
+
+    HNLog(CZDebug, CZLN, "DBus -> SetToggleStyle(id={}, style={})", obj->id(), (UInt32)obj->style());
+
+    sd_bus_slot *slot { NULL };
+
+    sd_bus_call_method_async(
+        m_bus->bus(),
+        &slot,
+        BD, BP, BD,
+        "SetToggleStyle",
+        IgnoreCallback,
+        NULL,
+        "uu",
+        obj->id(),
+        (UInt32)obj->style());
 }
 
 void HNClient::sendClientName() noexcept
@@ -683,10 +845,18 @@ void HNClient::sendCommit() noexcept
 void HNClient::sendObjectProperties(HNObject *obj) noexcept
 {
     if (auto *t = dynamic_cast<HNWithTitle*>(obj))    sendObjectTitle(t);
-    if (auto *i = dynamic_cast<HNWithIcon*>(obj))     { sendObjectIcon(i); sendObjectIconFlat(i); }
+    if (auto *i = dynamic_cast<HNWithIcon*>(obj))
+    {
+        sendObjectIcon(i);
+        sendObjectIconFlat(i);
+
+        if (!i->iconPixels().empty())
+            sendObjectIconPixels(i);
+    }
     if (auto *s = dynamic_cast<HNWithShortcut*>(obj)) sendObjectShortcut(s);
     if (auto *e = dynamic_cast<HNWithEnabled*>(obj))  sendObjectEnabled(e);
-    if (auto *g = dynamic_cast<HNToggle*>(obj))       sendToggleChecked(g);
+    if (auto *v = dynamic_cast<HNWithVisible*>(obj))  sendObjectVisible(v);
+    if (auto *g = dynamic_cast<HNToggle*>(obj))       { sendToggleStyle(g); sendToggleState(g); }
 }
 
 void HNClient::flushAll() noexcept

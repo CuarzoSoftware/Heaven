@@ -37,6 +37,7 @@ install_data(
 pkg                 = import('pkgconfig')
 cz_core_dep         = dependency('cz-core', fallback:['cz-core', 'cz_core_dep'])
 sdbus_dep           = dependency(['libsystemd', 'libelogind', 'basu'])
+xkbcommon_dep       = dependency('xkbcommon')
 
 # -------------- HEADERS --------------
 
@@ -63,14 +64,18 @@ endforeach
 
 deps = [
     cz_core_dep,
-    sdbus_dep
+    sdbus_dep,
+    xkbcommon_dep
 ]
+
+# Shared by the bar and client libraries (HNShortcut)
+common_sources = files('src/CZ/Heaven/HNShortcut.cpp')
 
 # -------------- BAR --------------
 
 cz_heaven_bar = library(
     'cz-heaven-bar',
-    sources : run_command('find', 'src/CZ/Heaven/Bar', '-type', 'f', '-name', '*[.cpp,.c]', check : false).stdout().strip().split('\n'),
+    sources : [run_command('find', 'src/CZ/Heaven/Bar', '-type', 'f', '-name', '*[.cpp,.c]', check : false).stdout().strip().split('\n'), common_sources],
     include_directories : include_paths,
     dependencies : deps,
     soversion: VERSION_MAJOR,
@@ -88,7 +93,7 @@ pkg.generate(
     version: meson.project_version(),
     libraries: deps,
     subdirs: ['', 'CZ', 'CZ/Heaven'],
-    requires: ['cz-core'],
+    requires: ['cz-core', 'xkbcommon'],
     filebase: 'cz-heaven-bar')
 
 
@@ -121,7 +126,7 @@ pkg.generate(
 
 cz_heaven_client = library(
     'cz-heaven-client',
-    sources : run_command('find', 'src/CZ/Heaven/Client', '-type', 'f', '-name', '*[.cpp,.c]', check : false).stdout().strip().split('\n'),
+    sources : [run_command('find', 'src/CZ/Heaven/Client', '-type', 'f', '-name', '*[.cpp,.c]', check : false).stdout().strip().split('\n'), common_sources],
     include_directories : include_paths,
     dependencies : deps,
     soversion: VERSION_MAJOR,
@@ -139,12 +144,14 @@ pkg.generate(
     version: meson.project_version(),
     libraries: deps,
     subdirs: ['', 'CZ', 'CZ/Heaven'],
-    requires: ['cz-core'],
+    requires: ['cz-core', 'xkbcommon'],
     filebase: 'cz-heaven-client')
 
 # -------------- SUBDIRS --------------
 
-subdir('examples/bar')
-subdir('examples/compositor')
-subdir('examples/client')
+if get_option('build_examples')
+    subdir('examples/bar')
+    subdir('examples/compositor')
+    subdir('examples/client')
+endif
 

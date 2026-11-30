@@ -2,6 +2,8 @@
 #define HNEVENT_H
 
 #include <CZ/Heaven/Bar/HNObject.h>
+#include <CZ/Heaven/HNShortcut.h>
+#include <CZ/Heaven/HNIconPixels.h>
 #include <string>
 
 namespace CZ
@@ -21,9 +23,12 @@ namespace HNBarAPI
             ObjectInsertedBefore,
             ObjectIconChanged,
             ObjectIconFlatChanged,
+            ObjectIconPixelsChanged,
             ObjectEnabledChanged,
+            ObjectVisibleChanged,
             ObjectShortcutChanged,
-            ToggleCheckedChanged
+            ToggleStateChanged,
+            ToggleStyleChanged
         };
 
         HNEvent(Type type) noexcept :
@@ -116,6 +121,26 @@ namespace HNBarAPI
         bool isFlat;
     };
 
+    struct HNObjectIconPixelsChangedEvent : public HNEvent
+    {
+        HNObjectIconPixelsChangedEvent(UInt32 objectId, HNIconPixels pixels) noexcept :
+            HNEvent(ObjectIconPixelsChanged),
+            objectId(objectId),
+            pixels(std::move(pixels)) {}
+        UInt32 objectId;
+        HNIconPixels pixels;
+    };
+
+    struct HNObjectVisibleChangedEvent : public HNEvent
+    {
+        HNObjectVisibleChangedEvent(UInt32 objectId, bool visible) noexcept :
+            HNEvent(ObjectVisibleChanged),
+            objectId(objectId),
+            visible(visible) {}
+        UInt32 objectId;
+        bool visible;
+    };
+
     struct HNObjectEnabledChangedEvent : public HNEvent
     {
         HNObjectEnabledChangedEvent(UInt32 objectId, bool enabled) noexcept :
@@ -128,22 +153,32 @@ namespace HNBarAPI
 
     struct HNObjectShortcutChangedEvent : public HNEvent
     {
-        HNObjectShortcutChangedEvent(UInt32 objectId, std::string shortcut) noexcept :
+        HNObjectShortcutChangedEvent(UInt32 objectId, HNShortcut shortcut) noexcept :
             HNEvent(ObjectShortcutChanged),
             objectId(objectId),
             shortcut(shortcut) {}
         UInt32 objectId;
-        std::string shortcut;
+        HNShortcut shortcut;
     };
 
-    struct HNToggleCheckedChangedEvent : public HNEvent
+    struct HNToggleStateChangedEvent : public HNEvent
     {
-        HNToggleCheckedChangedEvent(UInt32 objectId, bool checked) noexcept :
-            HNEvent(ToggleCheckedChanged),
+        HNToggleStateChangedEvent(UInt32 objectId, UInt32 state) noexcept :
+            HNEvent(ToggleStateChanged),
             objectId(objectId),
-            checked(checked) {}
+            state(state) {}
         UInt32 objectId;
-        bool checked;
+        UInt32 state;
+    };
+
+    struct HNToggleStyleChangedEvent : public HNEvent
+    {
+        HNToggleStyleChangedEvent(UInt32 objectId, UInt32 style) noexcept :
+            HNEvent(ToggleStyleChanged),
+            objectId(objectId),
+            style(style) {}
+        UInt32 objectId;
+        UInt32 style;
     };
 }
 }

@@ -5,12 +5,12 @@
 
 using namespace CZ::HNBarAPI;
 
-void HNObject::click() noexcept
+void HNObject::click(const std::string &activationToken) noexcept
 {
     auto bar { HNBar::Get() };
 
     if (!bar || !m_client)
         return;
 
-    bar->sendObjectClicked(m_client->id(), m_id);
+    bar->sendObjectClicked(m_client->id(), m_id, activationToken);
 }

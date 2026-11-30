@@ -4,7 +4,7 @@
 using namespace CZ;
 using namespace CZ::HNClientAPI;
 
-void HNWithShortcut::setShortcut(const std::string &shortcut) noexcept
+void HNWithShortcut::setShortcut(const HNShortcut &shortcut) noexcept
 {
     if (m_shortcut == shortcut) return;
     m_shortcut = shortcut;

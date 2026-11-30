@@ -7,12 +7,14 @@
 #include <CZ/Heaven/Bar/HNWithShortcut.h>
 #include <CZ/Heaven/Bar/HNWithParent.h>
 #include <CZ/Heaven/Bar/HNWithEnabled.h>
+#include <CZ/Heaven/Bar/HNWithVisible.h>
 
 /**
- * @brief Clickable item with a checked/unchecked state displayed in the bar.
+ * @brief Clickable item with a checked/unchecked/mixed state displayed in the bar.
  *
  * In addition to the title, icon, shortcut and enabled state, a toggle carries
- * a boolean checked state controlled by the owning client.
+ * a state and a style (check mark or radio button) controlled by the owning
+ * client.
  */
 class CZ::HNBarAPI::HNToggle :
     public HNObject,
@@ -20,21 +22,50 @@ class CZ::HNBarAPI::HNToggle :
     public HNWithIcon,
     public HNWithShortcut,
     public HNWithEnabled,
+    public HNWithVisible,
     public HNWithParent
 {
 public:
+    /// How the state is drawn.
+    enum class Style : UInt32
+    {
+        Check, ///< A check mark (default).
+        Radio  ///< A radio button: one of a set of exclusive options.
+    };
+
+    /// The toggle state.
+    enum class State : UInt32
+    {
+        Off,  ///< Unchecked (default).
+        On,   ///< Checked.
+        Mixed ///< Partially checked.
+    };
+
     /**
-     * @brief Returns the current checked state.
+     * @brief Returns whether the toggle is checked.
      *
-     * @return true if checked, false otherwise.
+     * @return true if state() is State::On (false for State::Mixed).
      */
-    bool checked() const noexcept { return m_checked; }
+    bool checked() const noexcept { return m_state == State::On; }
+
+    /// Returns the current state.
+    State state() const noexcept { return m_state; }
+
+    /// Returns how the state should be drawn.
+    Style style() const noexcept { return m_style; }
+
+    /// Whether a raw value received over D-Bus is a valid State.
+    static bool IsValidState(UInt32 state) noexcept { return state <= (UInt32)State::Mixed; }
+
+    /// Whether a raw value received over D-Bus is a valid Style.
+    static bool IsValidStyle(UInt32 style) noexcept { return style <= (UInt32)Style::Radio; }
 
 private:
     friend class HNClient;
     HNToggle(UInt32 id) noexcept :
         HNObject(id, Toggle) {}
-    bool m_checked { false };
+    State m_state { State::Off };
+    Style m_style { Style::Check };
 };
 
 #endif // HNTOGGLE_H

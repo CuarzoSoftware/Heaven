@@ -4,7 +4,7 @@
 using namespace CZ;
 using namespace CZ::HNClientAPI;
 
-std::shared_ptr<HNToggle> HNToggle::Make(const std::string &title, const std::string &icon, const std::string &shortcut, bool checked, bool enabled, HNObject *parent) noexcept
+std::shared_ptr<HNToggle> HNToggle::Make(const std::string &title, const std::string &icon, const HNShortcut &shortcut, bool checked, bool enabled, HNObject *parent) noexcept
 {
     auto client { HNClient::Get() };
 
@@ -26,10 +26,18 @@ std::shared_ptr<HNToggle> HNToggle::Make(const std::string &title, const std::st
     return obj;
 }
 
-void HNToggle::setChecked(bool checked) noexcept
+void HNToggle::setState(State state) noexcept
 {
-    if (m_checked == checked)
+    if (m_state == state)
         return;
-    m_checked = checked;
-    client()->sendToggleChecked(this);
+    m_state = state;
+    client()->sendToggleState(this);
+}
+
+void HNToggle::setStyle(Style style) noexcept
+{
+    if (m_style == style)
+        return;
+    m_style = style;
+    client()->sendToggleStyle(this);
 }

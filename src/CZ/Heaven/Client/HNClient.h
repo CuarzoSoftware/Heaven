@@ -142,6 +142,19 @@ public:
     std::shared_ptr<CZBus> bus() const noexcept { return m_bus; }
 
     /**
+     * @brief The xdg-activation token of the bar event being delivered.
+     *
+     * Only valid while an HNObject::onClicked, onAbout, onSettings or onQuit signal is emitted (empty
+     * at any other time, or if the bar couldn't get one). The bar creates it from the user's click
+     * or key press, so the client can use it to activate (focus) a window in response, which the
+     * compositor would otherwise refuse since the client didn't receive that input event itself.
+     *
+     * With Marco, pass it to MToplevel::activate(). With other toolkits, it's commonly passed
+     * through the `XDG_ACTIVATION_TOKEN` environment variable.
+     */
+    const std::string &activationToken() const noexcept { return m_activationToken; }
+
+    /**
      * @brief Emitted when the user selects "About" in the application menu.
      *
      * Sent by the bar when the active client's app-title menu "About" item is activated. The client
@@ -169,6 +182,7 @@ private:
     friend class HNWithShortcut;
     friend class HNWithIcon;
     friend class HNWithEnabled;
+    friend class HNWithVisible;
     friend class HNWithParent;
     friend class HNWithChildren;
     friend class HNTopbar;
@@ -192,10 +206,13 @@ private:
     void sendObjectShortcut(HNWithShortcut *obj) noexcept;
     void sendObjectIcon(HNWithIcon *obj) noexcept;
     void sendObjectIconFlat(HNWithIcon *obj) noexcept;
+    void sendObjectIconPixels(HNWithIcon *obj) noexcept;
     void sendObjectEnabled(HNWithEnabled *obj) noexcept;
+    void sendObjectVisible(HNWithVisible *obj) noexcept;
     void sendObjectParent(HNWithParent *obj) noexcept;
     void sendInsertObjectBefore(HNWithParent *obj) noexcept;
-    void sendToggleChecked(HNToggle *obj) noexcept;
+    void sendToggleState(HNToggle *obj) noexcept;
+    void sendToggleStyle(HNToggle *obj) noexcept;
     void sendClientName() noexcept;
     void sendClientTopbar() noexcept;
     void sendCommit() noexcept;
@@ -225,6 +242,9 @@ private:
 
     // lvr-private-handle
     std::string m_privateHandle;
+
+    // xdg-activation token of the bar event being delivered (see activationToken())
+    std::string m_activationToken;
 
     // Greatest used id + 1
     UInt32 m_nextObjectId { 1 };

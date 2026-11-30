@@ -3,6 +3,9 @@
 
 namespace CZ
 {
+    struct HNShortcut;
+    struct HNIconPixels;
+
     namespace HNBarAPI
     {
         struct HNIface;
@@ -23,6 +26,7 @@ namespace CZ
         class HNWithChildren;
         class HNWithShortcut;
         class HNWithEnabled;
+        class HNWithVisible;
     }
 
     namespace HNCompositorAPI
@@ -48,6 +52,7 @@ namespace CZ
         class HNWithChildren;
         class HNWithShortcut;
         class HNWithEnabled;
+        class HNWithVisible;
     }
 };
 

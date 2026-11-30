@@ -2,10 +2,13 @@
 #define HNWITHSHORTCUT_H
 
 #include <CZ/Heaven/Heaven.h>
-#include <string>
+#include <CZ/Heaven/HNShortcut.h>
 
 /**
  * @brief Mixin interface for objects that expose a keyboard shortcut.
+ *
+ * The shortcut is structured data (modifiers + XKB keysym): render it with
+ * HNShortcut::toSymbols() / toString() or in any other style.
  */
 class CZ::HNBarAPI::HNWithShortcut
 {
@@ -13,9 +16,9 @@ public:
     /**
      * @brief Returns the current keyboard shortcut of the object.
      *
-     * @return Const reference to the shortcut string (may be empty).
+     * @return Const reference to the shortcut (empty() if none).
      */
-    const std::string &shortcut() const noexcept { return m_shortcut; }
+    const HNShortcut &shortcut() const noexcept { return m_shortcut; }
 
     /**
      * @brief Virtual destructor.
@@ -28,7 +31,7 @@ public:
 
 protected:
     friend class HNClient;
-    std::string m_shortcut;
+    HNShortcut m_shortcut;
 };
 
 #endif // HNWITHSHORTCUT_H
