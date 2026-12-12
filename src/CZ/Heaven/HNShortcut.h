@@ -10,19 +10,19 @@
  * @brief A keyboard shortcut: a set of modifiers plus a key, shared by clients and bars.
  *
  * Shortcuts travel as structured data (never as display text), so each bar can render them in its
- * own style (e.g. "⇧⌘N" or "Ctrl+Shift+N") and localize them.
+ * own style (e.g. "⌃⇧N" or "Ctrl+Shift+N") and localize them.
  *
  * The key is an XKB keysym (see `<xkbcommon/xkbcommon-keysyms.h>`). Letters are always stored in
  * lower case (`XKB_KEY_n`, never `XKB_KEY_N`): Shift is expressed through the modifiers only.
  *
- * In Cuarzo, `⌘` stands for Ctrl (the primary shortcut modifier), so the symbolic form of
- * `Ctrl+Shift+N` is "⇧⌘N".
+ * In symbols, as on a Mac, `⌃` is Ctrl and `⌘` is Super (Meta), so the symbolic form of `Ctrl+Shift+N` is
+ * "⌃⇧N" and the one of `Super+N` is "⌘N". `⎈` (the Control key's ISO symbol) and `©` are parsed as Ctrl too.
  *
  * It can be built from text, which is what the implicit constructors do, so existing code passing
  * strings keeps working:
  * - Portable text, as written by toString() or Qt's QKeySequence::PortableText: "Ctrl+Shift+N",
  *   "Alt+F4", "Del", "Ctrl++".
- * - Symbols, as written by toSymbols(): "⇧⌘N", "⌘⌫", "⌥⌘H", "⌘−".
+ * - Symbols, as written by toSymbols(): "⌃⇧N", "⌃⌫", "⌃⌥H", "⌃−", "⌘N".
  *
  * Text that can't be parsed gives an empty shortcut.
  */
@@ -31,10 +31,10 @@ struct CZ::HNShortcut
     /// Modifier flags.
     enum Modifier : UInt32
     {
-        Ctrl  = 1u << 0, ///< Control, shown as ⌘ (the primary shortcut modifier in Cuarzo).
+        Ctrl  = 1u << 0, ///< Control, shown as ⌃.
         Shift = 1u << 1, ///< Shift, shown as ⇧.
         Alt   = 1u << 2, ///< Alt (Option), shown as ⌥.
-        Super = 1u << 3, ///< Super (the "Windows" key), shown as ❖.
+        Super = 1u << 3, ///< Super (Meta, the "Windows" key), shown as ⌘.
     };
 
     /// Every valid modifier bit (other bits are dropped when received).
@@ -59,7 +59,7 @@ struct CZ::HNShortcut
     HNShortcut(const std::string &text) noexcept : HNShortcut(FromString(text)) {}
 
     /**
-     * @brief Parses a shortcut from portable text ("Ctrl+Shift+N") or symbols ("⇧⌘N").
+     * @brief Parses a shortcut from portable text ("Ctrl+Shift+N") or symbols ("⌃⇧N").
      *
      * Modifier names are case-insensitive (Ctrl/Control, Shift, Alt/Option, Super/Meta/Win) and so
      * are key names (XKB keysym names plus Qt's: Del, Esc, Ins, PgUp, PgDown, Backspace...).
@@ -77,7 +77,7 @@ struct CZ::HNShortcut
     /// Portable text, e.g. "Ctrl+Shift+N" (parsed back by FromString()). Empty if empty().
     std::string toString() const noexcept;
 
-    /// Symbols in macOS order (❖⌥⇧⌘), e.g. "⇧⌘N" or "⌘⌫" (parsed back by FromString()). Empty if empty().
+    /// Symbols in macOS order (⌃⌥⇧⌘), e.g. "⌃⇧N" or "⌃⌫" (parsed back by FromString()). Empty if empty().
     std::string toSymbols() const noexcept;
 
     /// The key alone as shown in menus, e.g. "N", "⌫", "F2" or "Space". Empty if empty().

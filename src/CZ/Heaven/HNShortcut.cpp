@@ -14,11 +14,14 @@ namespace
         UInt32 value;
     };
 
-    // Modifier symbols (⌘ is Ctrl in Cuarzo; ⌃, the Mac's Control, is accepted as Ctrl too).
+    // Modifier symbols, as on a Mac: ⌃ is Ctrl and ⌘ is Super (Meta, the "Windows" key). ⎈ (the
+    // Control key's ISO symbol) and © are accepted as Ctrl too, and ❖ as Super.
     constexpr Glyph ModifierGlyphs[]
     {
-        { "⌘", HNShortcut::Ctrl },
         { "⌃", HNShortcut::Ctrl },
+        { "⎈", HNShortcut::Ctrl },
+        { "©", HNShortcut::Ctrl },
+        { "⌘", HNShortcut::Super },
         { "⇧", HNShortcut::Shift },
         { "⌥", HNShortcut::Alt },
         { "❖", HNShortcut::Super },
@@ -149,7 +152,7 @@ namespace
         if (text.empty())
             return 0;
 
-        // A modifier alone ("⌘") isn't a key
+        // A modifier alone ("⌃") isn't a key
         for (const auto &g : ModifierGlyphs)
             if (text == g.text)
                 return 0;
@@ -203,7 +206,7 @@ HNShortcut HNShortcut::FromString(std::string_view text) noexcept
     {
         bool stripped { false };
 
-        // A modifier symbol, as long as something follows it ("⌘" alone isn't a shortcut)
+        // A modifier symbol, as long as something follows it ("⌃" alone isn't a shortcut)
         for (const auto &g : ModifierGlyphs)
         {
             const size_t len { std::strlen(g.text) };
@@ -214,7 +217,7 @@ HNShortcut HNShortcut::FromString(std::string_view text) noexcept
                 text.remove_prefix(len);
                 text = Trim(text);
 
-                // Mixed styles: "⌘+N"
+                // Mixed styles: "⌃+N"
                 if (text.size() > 1 && text.front() == '+')
                     text.remove_prefix(1);
 
@@ -295,10 +298,10 @@ std::string HNShortcut::toSymbols() const noexcept
         return {};
 
     std::string s;
-    if (has(Super)) s += "❖";
+    if (has(Ctrl))  s += "⌃";
     if (has(Alt))   s += "⌥";
     if (has(Shift)) s += "⇧";
-    if (has(Ctrl))  s += "⌘";
+    if (has(Super)) s += "⌘";
     return s + keyLabel();
 }
 

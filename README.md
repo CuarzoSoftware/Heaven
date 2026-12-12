@@ -91,9 +91,9 @@ inside a **topbar**; cycles are rejected.
 
 - **Shortcuts** are structured (`HNShortcut`: modifier flags plus an XKB keysym),
   never display text, so each bar renders them its own way (`toSymbols()` gives
-  "⇧⌘N", `toString()` gives "Ctrl+Shift+N"). Strings in either form are parsed
-  implicitly, so `HNAction::Make("Quit", "", "Ctrl+Q")` still works. In Cuarzo,
-  ⌘ stands for Ctrl.
+  "⌃⇧N", `toString()` gives "Ctrl+Shift+N"). Strings in either form are parsed
+  implicitly, so `HNAction::Make("Quit", "", "Ctrl+Q")` still works. In symbols,
+  ⌃ is Ctrl and ⌘ is Super (Meta).
 - **Icons** are a freedesktop icon name and/or pixels (`HNIconPixels`:
   premultiplied ARGB32, at most 256×256) for artwork that isn't in the theme.
   Bars show the pixels when both are set.

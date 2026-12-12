@@ -26,7 +26,7 @@ public:
      * If the new shortcut equals the current one, nothing is sent. Otherwise the
      * change is queued and delivered to the bar on the next commit().
      *
-     * Strings are accepted too ("Ctrl+Shift+N", "⇧⌘N", see HNShortcut::FromString()).
+     * Strings are accepted too ("Ctrl+Shift+N", "⌃⇧N", see HNShortcut::FromString()).
      *
      * @param shortcut New shortcut (an empty one removes it).
      */
