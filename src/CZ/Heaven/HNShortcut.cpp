@@ -76,6 +76,7 @@ namespace
         { "ins", XKB_KEY_Insert },
         { "pgup", XKB_KEY_Page_Up },
         { "pgdown", XKB_KEY_Page_Down },
+        { "pgdn", XKB_KEY_Page_Down },
         { "pageup", XKB_KEY_Page_Up },
         { "pagedown", XKB_KEY_Page_Down },
         { "backspace", XKB_KEY_BackSpace },
